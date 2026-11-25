@@ -55,7 +55,9 @@ Third, you should pass property named `viewTransion` to your navigation. It can 
 
 :::warning
 
-With `reactTransitions` enabled, do not use [`router` store](03-features/07-routing/03-working-with-url.md#routerstore-reducer) directly in React components. Store is updated synchronously, but the next route is rendered as a React transition, so the leaving page will be rendered once with the next route from the store. This render is not visible because the page is frozen by the browser, but components and their effects will run with the next route.
+With `reactTransitions` enabled, do not use [`router` store](03-features/07-routing/03-working-with-url.md#routerstore-reducer) directly in React components. Store is updated synchronously, but the next route is rendered as a React transition, so the leaving page will be rendered with the next route from the store, and if the next page is suspended, the leaving page will stay on the screen with the next route in store until the data is loaded.
+
+This applies only to navigations without view transition: for navigations with view transition `reactTransitions` flag is ignored, see [Navigation commit](#navigation-commit).
 
 Bad:
 
@@ -73,7 +75,7 @@ Good:
 const route = useRoute();
 ```
 
-Without `reactTransitions` the store and `useRoute` are updated in the same render.
+Without `reactTransitions`, and for any navigation with view transition, the store and `useRoute` are updated in the same render.
 
 :::
 
@@ -363,12 +365,12 @@ For navigations with view transition, router calls `document.startViewTransition
 
 `router.getCurrentRoute()` and `router.getCurrentUrl()` return the next route from the start of navigation, as for any other navigation.
 
-Update callback is completed when React renders the next route. With `reactTransitions` enabled, if the next page is suspended, React will wait for it without showing a fallback of already visible `Suspense` boundaries, and the page will be frozen all this time, so it is better to prepare everything before the navigation.
+Inside the update callback React provider renders the next page synchronously with `flushSync`, after all `change` hooks, so the stores and `useRoute` are updated in the same render, and the update callback is completed right after the commit. `reactTransitions` flag is ignored for these navigations: page is frozen by the browser while the update callback is running, so the leaving page can't be interactive anyway, and `startTransition` would only delay the next page. If the next page is suspended, nearest `Suspense` boundaries will show the fallback, and the animation will be played to the fallback state, without freezing the page until the data is loaded.
 
 Router provides `internalHooks` for view transition lifecycle:
 
-- `router:view-transition-start` - async, before `document.startViewTransition` call, leaving page is still displayed
-- `router:view-transition-update` - async, inside the update callback after navigation commit, update callback is waiting for it
+- `router:view-transition-start` - sync, before `document.startViewTransition` call, leaving page is still displayed and should be updated synchronously
+- `router:view-transition-update` - sync, inside the update callback after navigation commit and all `change` hooks, the next page should be rendered synchronously
 - `router:view-transition-end` - sync, animation is finished or skipped
 
 ### Diagram

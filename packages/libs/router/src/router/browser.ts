@@ -186,14 +186,14 @@ export class Router extends ClientRouter {
       return super.commitNavigation(navigation);
     }
 
-    // leaving page should be rendered with view transition state before the snapshot
-    await this.internalHooks['router:view-transition-start'].callPromise(navigation);
+    // leaving page should be rendered with view transition state synchronously, before the snapshot
+    this.internalHooks['router:view-transition-start'].call(navigation);
 
     const commit = new Deferred<void>();
 
     // commit inside the update callback, when the old page snapshot is already captured,
     // so router state, url and DOM are changed at the same time
-    const update = async () => {
+    const update = () => {
       // navigation can be cancelled while waiting for the snapshot
       if (navigation.skipped) {
         transition.skipTransition();
@@ -206,10 +206,20 @@ export class Router extends ClientRouter {
         commit.resolve();
       } catch (error) {
         commit.reject(error);
+        return;
       }
 
-      // keep the snapshot of the leaving page until the next page is rendered
-      await this.internalHooks['router:view-transition-update'].callPromise(navigation);
+      // next page should be rendered synchronously, after all `change` hooks,
+      // so the new snapshot is captured right after the update callback
+      try {
+        this.internalHooks['router:view-transition-update'].call(navigation);
+      } catch (error) {
+        logger.warn({
+          event: 'view-transition.update-error',
+          error,
+          navigation,
+        });
+      }
     };
 
     const transition: ViewTransition =

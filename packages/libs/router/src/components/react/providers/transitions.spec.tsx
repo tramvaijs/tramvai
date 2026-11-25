@@ -6,41 +6,65 @@ import type { Router as BrowserRouter } from '../../../router/browser';
 
 // React scheduler captures timers on import, so load it only after switching to real timers
 jest.useRealTimers();
-jest.resetModules();
 
 process.env.__TRAMVAI_VIEW_TRANSITIONS = 'true';
 
-/* eslint-disable @typescript-eslint/no-var-requires */
-const React = require('react');
-const { render } = require('@testing-library/react');
-const { parse } = require('@tinkoff/url');
-const { Router } = require('../../../router/browser');
-const { useRoute } = require('../useRoute');
-const { useViewTransition } = require('../useViewTransition');
-const { TransitionsProvider } = require('./transitions');
-/* eslint-enable @typescript-eslint/no-var-requires */
-
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
 
-describe('react/TransitionsProvider', () => {
+// view transitions should work the same way with and without `reactTransitions` flag
+describe.each(['false', 'true'])('react/TransitionsProvider, reactTransitions: %s', (flag) => {
+  /* eslint-disable @typescript-eslint/no-var-requires */
+  let React: typeof import('react');
+  let render: typeof import('@testing-library/react').render;
+  let parse: typeof import('@tinkoff/url').parse;
+  let Router: typeof import('../../../router/browser').Router;
+  let useRoute: typeof import('../useRoute').useRoute;
+  let useViewTransition: typeof import('../useViewTransition').useViewTransition;
+  let TransitionsProvider: typeof import('./transitions').TransitionsProvider;
+
+  // flags are read on module initialization, testing library also registers hooks on import,
+  // so modules are loaded synchronously in describe body
+  process.env.__TRAMVAI_REACT_TRANSITIONS = flag;
+
+  jest.isolateModules(() => {
+    React = require('react');
+    ({ render } = require('@testing-library/react'));
+    ({ parse } = require('@tinkoff/url'));
+    ({ Router } = require('../../../router/browser'));
+    ({ useRoute } = require('../useRoute'));
+    ({ useViewTransition } = require('../useViewTransition'));
+    ({ TransitionsProvider } = require('./transitions'));
+  });
+  /* eslint-enable @typescript-eslint/no-var-requires */
+
+  delete process.env.__TRAMVAI_REACT_TRANSITIONS;
+
   let router: BrowserRouter;
   let update: () => Promise<void>;
   let resolveFinished: () => void;
   let storeRoute: string;
   let storeListener: () => void;
   // every render of the page, with router state from different sources
-  let renders: Array<{ context: string; store: string; last: string; isTransitioning: boolean }>;
+  let renders: Array<{
+    context: string;
+    store: string;
+    last: string;
+    isTransitioning: boolean;
+  }>;
   let domOnTransitionStart: string;
 
-  const Page = () => {
-    const route = useRoute();
-    const store = React.useSyncExternalStore(
+  const useStoreRoute = () =>
+    React.useSyncExternalStore(
       (cb: () => void) => {
         storeListener = cb;
         return () => {};
       },
       () => storeRoute
     );
+
+  const Page = () => {
+    const route = useRoute();
+    const store = useStoreRoute();
     const { isTransitioning } = useViewTransition('/child1/');
 
     renders.push({
@@ -55,6 +79,13 @@ describe('react/TransitionsProvider', () => {
         {route.actualPath}
       </div>
     );
+  };
+
+  const expectRendersInSync = () => {
+    // page was never rendered with the route from the other page in store or router
+    for (const item of renders) {
+      expect(item).toMatchObject({ store: item.context, last: item.context });
+    }
   };
 
   beforeEach(async () => {
@@ -83,7 +114,7 @@ describe('react/TransitionsProvider', () => {
     });
     await router.start();
 
-    document.startViewTransition = jest.fn((cb: () => Promise<void>) => {
+    document.startViewTransition = jest.fn((cb: () => void | Promise<void>) => {
       domOnTransitionStart = document.body.innerHTML;
 
       return {
@@ -100,6 +131,9 @@ describe('react/TransitionsProvider', () => {
         skipTransition: jest.fn(),
       };
     }) as any;
+
+    // router updates React state outside of act, as in the real application
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = false;
   });
 
   afterEach(() => {
@@ -107,15 +141,12 @@ describe('react/TransitionsProvider', () => {
     delete document.startViewTransition;
   });
 
-  it('should render leaving page only with previous route state', async () => {
+  it('should render next page synchronously inside the update callback', async () => {
     const { container } = render(
       <TransitionsProvider router={router}>
         <Page />
       </TransitionsProvider>
     );
-
-    // router updates React state outside of act, as in the real application
-    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = false;
 
     let navigated = false;
 
@@ -131,6 +162,58 @@ describe('react/TransitionsProvider', () => {
     expect(navigated).toBe(false);
     expect(container.textContent).toBe('/');
 
+    const updated = update();
+
+    // DOM is updated in the same task with navigation commit
+    expect(container.textContent).toBe('/child1/');
+    expect(router.getLastRoute().actualPath).toBe('/child1/');
+
+    await updated;
+    await flush();
+
+    expect(navigated).toBe(true);
+    expectRendersInSync();
+
+    resolveFinished();
+    await flush();
+
+    expect(container.querySelector('#page').className).toBe('');
+  });
+
+  it('should not wait for suspended next page in the update callback', async () => {
+    let loaded = false;
+    let resolveData: () => void;
+    const data = new Promise<void>((resolve) => {
+      resolveData = () => {
+        loaded = true;
+        resolve();
+      };
+    });
+
+    const Data = () => {
+      const route = useRoute();
+
+      if (route.actualPath === '/child1/' && !loaded) {
+        throw data;
+      }
+
+      return <div id="data">{route.actualPath}</div>;
+    };
+
+    // boundary is already visible, so React transition would keep the leaving page instead of fallback
+    const { container } = render(
+      <TransitionsProvider router={router}>
+        <Page />
+        <React.Suspense fallback={<div id="fallback" />}>
+          <Data />
+        </React.Suspense>
+      </TransitionsProvider>
+    );
+
+    router.navigate({ url: '/child1/', viewTransition: true });
+
+    await flush();
+
     let updated = false;
 
     update().then(() => {
@@ -139,18 +222,15 @@ describe('react/TransitionsProvider', () => {
 
     await flush();
 
-    expect(navigated).toBe(true);
     expect(updated).toBe(true);
-    expect(container.textContent).toBe('/child1/');
+    expect(container.querySelector('#page').textContent).toBe('/child1/');
+    expect(container.querySelector('#fallback')).not.toBeNull();
+    expectRendersInSync();
 
-    // leaving page was never rendered with the next route in store or router
-    for (const item of renders.filter(({ context }) => context === '/')) {
-      expect(item).toMatchObject({ store: '/', last: '/' });
-    }
+    resolveData();
+    // React throttles the reveal of suspended content after the fallback
+    await new Promise<void>((resolve) => setTimeout(resolve, 500));
 
-    resolveFinished();
-    await flush();
-
-    expect(container.querySelector('#page').className).toBe('');
+    expect(container.querySelector('#data').textContent).toBe('/child1/');
   });
 });

@@ -45,6 +45,9 @@ export default function Header() {
         <Link url="/desync/1" viewTransition className="ml-auto text-gray-700 hover:text-pink-500">
           Router store desync
         </Link>
+        <Link url="/suspense/1" viewTransition className="ml-6 text-gray-700 hover:text-pink-500">
+          Suspense
+        </Link>
       </div>
     </nav>
   );

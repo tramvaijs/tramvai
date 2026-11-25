@@ -2,6 +2,8 @@ import type { PageComponent } from '@tramvai/react';
 import { useStore } from '@tramvai/state';
 import { Link, RouterStore, useRoute } from '@tramvai/module-router';
 
+import { HeavyRender } from '../../../perf/HeavyRender';
+
 const Counter = ({ title, id }: { title: string; id: string }) => (
   <div
     className="flex-1 rounded-lg p-8 text-white text-center"
@@ -22,6 +24,7 @@ const Desync: PageComponent = () => {
 
   return (
     <section className="c-desync--container py-8">
+      <HeavyRender />
       <div className="container mx-auto max-w-screen-lg px-6 lg:px-0">
         <h2 className="font-bold text-3xl text-black tracking-tight mb-4">Router store desync</h2>
         <p className="mb-8 text-gray-700">

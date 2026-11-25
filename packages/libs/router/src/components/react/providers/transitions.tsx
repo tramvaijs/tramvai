@@ -1,7 +1,7 @@
 import type { FunctionComponent } from 'react';
 import React, { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useIsomorphicLayoutEffect } from '@tinkoff/react-hooks';
-import { Deferred } from '@tramvai/core';
 
 import type { ViewTransitionState } from '../context';
 import { RouteContext, RouterContext, UrlContext, ViewTransitionContext } from '../context';
@@ -37,14 +37,14 @@ export const TransitionsProvider: FunctionComponent<RouterProviderProps> = ({
     isTransitioning: false,
   });
 
-  // Active view transition with promises, that resolves when the DOM updates.
-  const viewTransition = useRef<{
-    navigation: Navigation;
-    started: Deferred<void>;
-    updated: Deferred<void>;
-  } | null>(null);
+  // Navigation of the active view transition, its commit is rendered in `router:view-transition-update` hook
+  const viewTransitionNavigation = useRef<Navigation | null>(null);
 
   const updateRouterState = (navigation: Navigation) => {
+    if (viewTransitionNavigation.current === navigation) {
+      return;
+    }
+
     startReactTransition(() => {
       setState({ route: navigation.to, url: navigation.url });
     });
@@ -57,33 +57,29 @@ export const TransitionsProvider: FunctionComponent<RouterProviderProps> = ({
   if (process.env.__TRAMVAI_VIEW_TRANSITIONS === 'true') {
     // eslint-disable-next-line react-hooks/rules-of-hooks
     useIsomorphicLayoutEffect(() => {
-      const untapStart = router.internalHooks['router:view-transition-start'].tapPromise(
+      const untapStart = router.internalHooks['router:view-transition-start'].tap(
         'react-provider',
-        async (_, navigation) => {
-          // do not block the interrupted transition
-          viewTransition.current?.started.resolve();
-          viewTransition.current?.updated.resolve();
-          viewTransition.current = {
-            navigation,
-            started: new Deferred<void>(),
-            updated: new Deferred<void>(),
-          };
+        (_, navigation) => {
+          viewTransitionNavigation.current = navigation;
 
-          setViewTransitionState({
-            isTransitioning: true,
-            currentRoute: navigation.from,
-            nextRoute: navigation.to,
-            types: navigation.viewTransitionTypes,
+          flushSync(() => {
+            setViewTransitionState({
+              isTransitioning: true,
+              currentRoute: navigation.from,
+              nextRoute: navigation.to,
+              types: navigation.viewTransitionTypes,
+            });
           });
-
-          await viewTransition.current.started.promise;
         }
       );
-      const untapUpdate = router.internalHooks['router:view-transition-update'].tapPromise(
+      // called after all `change` hooks, so the stores are already updated and rendered at the same time
+      const untapUpdate = router.internalHooks['router:view-transition-update'].tap(
         'react-provider',
-        async (_, navigation) => {
-          if (viewTransition.current?.navigation === navigation) {
-            await viewTransition.current.updated.promise;
+        (_, navigation) => {
+          if (viewTransitionNavigation.current === navigation) {
+            flushSync(() => {
+              setState({ route: navigation.to, url: navigation.url });
+            });
           }
         }
       );
@@ -91,10 +87,8 @@ export const TransitionsProvider: FunctionComponent<RouterProviderProps> = ({
         'react-provider',
         (_, navigation) => {
           // skipped transition can end after the start of the next one
-          if (viewTransition.current?.navigation === navigation) {
-            viewTransition.current.started.resolve();
-            viewTransition.current.updated.resolve();
-            viewTransition.current = null;
+          if (viewTransitionNavigation.current === navigation) {
+            viewTransitionNavigation.current = null;
             setViewTransitionState({ isTransitioning: false });
           }
         }
@@ -106,23 +100,6 @@ export const TransitionsProvider: FunctionComponent<RouterProviderProps> = ({
         untapEnd();
       };
     }, [router]);
-
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    useIsomorphicLayoutEffect(() => {
-      if (
-        viewTransitionState.isTransitioning &&
-        viewTransition.current?.navigation.to === viewTransitionState.nextRoute
-      ) {
-        viewTransition.current.started.resolve();
-      }
-    }, [viewTransitionState]);
-
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    useIsomorphicLayoutEffect(() => {
-      if (viewTransition.current?.navigation.to === state.route) {
-        viewTransition.current.updated.resolve();
-      }
-    }, [state]);
   }
 
   return (

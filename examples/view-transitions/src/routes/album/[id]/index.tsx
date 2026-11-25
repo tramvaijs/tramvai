@@ -5,6 +5,7 @@ import { Link, useRoute, useViewTransition } from '@tramvai/module-router';
 import Record from '../../../components/Record';
 import TrackList from '../../../components/TrackList';
 import PlayButton from '../../../components/PlayButton';
+import { HeavyRender } from '../../../perf/HeavyRender';
 import { AlbumStore, getAlbumByIdAction } from '../../../actions/get-album-by-id.action';
 
 const Album: PageComponent = () => {
@@ -27,6 +28,7 @@ const Album: PageComponent = () => {
 
   return (
     <section className={['c-album--container', isTransitioning ? 'transitioning' : ''].join(' ')}>
+      <HeavyRender />
       <div className="container mx-auto max-w-screen-lg px-6 lg:px-0 flex flex-col items-start md:items-end md:flex-row pt-8 pb-12 overflow-hidden">
         <Record
           albumId={album.id}

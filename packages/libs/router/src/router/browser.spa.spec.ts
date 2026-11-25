@@ -2437,7 +2437,7 @@ describe('router/browser-spa', () => {
 
         router.registerSyncHook('change', mockChange);
         router.registerHook('afterNavigate', mockAfter);
-        router.internalHooks['router:view-transition-start'].tapPromise('test', mockStart);
+        router.internalHooks['router:view-transition-start'].tap('test', mockStart);
         router.internalHooks['router:view-transition-end'].tap('test', mockEnd);
 
         const promise = router.navigate({ url: '/child1/', viewTransition: true });
@@ -2452,25 +2452,19 @@ describe('router/browser-spa', () => {
         expect(router.getLastRoute()).toMatchObject({ actualPath: '/' });
         expect(router.getCurrentRoute()).toMatchObject({ actualPath: '/child1/' });
 
-        let resolveRender: () => void;
-        const mockUpdate = jest.fn(
-          () =>
-            new Promise<void>((resolve) => {
-              resolveRender = resolve;
-            })
-        );
+        // next page is rendered synchronously after all `change` hooks
+        const mockUpdate = jest.fn(() => {
+          expect(mockChange).toHaveBeenCalledTimes(1);
+          expect(router.getLastRoute()).toMatchObject({ actualPath: '/child1/' });
+        });
 
-        router.internalHooks['router:view-transition-update'].tapPromise('test', mockUpdate);
+        router.internalHooks['router:view-transition-update'].tap('test', mockUpdate);
 
-        const updatePromise = update();
-
-        // navigation is not blocked by the render of the next page
-        await promise;
+        await update();
 
         expect(mockUpdate).toHaveBeenCalledTimes(1);
 
-        resolveRender();
-        await updatePromise;
+        await promise;
 
         expect(mockChange).toHaveBeenCalledTimes(1);
         expect(mockPush).toHaveBeenCalledTimes(1);
