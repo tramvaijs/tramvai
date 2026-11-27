@@ -20,6 +20,7 @@ export {
   routerBundleInfoAdditionalToken,
   routeTransformToken,
   ROUTER_VIEW_TRANSITIONS_ENABLED,
+  ROUTER_REACT_TRANSITIONS_ENABLED,
 } from './modules/tokens';
 export { resetDeferredAction } from './modules/hooks/runActions';
 export * from '@tinkoff/router';

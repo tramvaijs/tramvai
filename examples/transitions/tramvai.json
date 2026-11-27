@@ -1,0 +1,31 @@
+{
+  "$schema": "../../node_modules/@tramvai/cli/schema.json",
+  "projects": {
+    "transitions": {
+      "name": "transitions",
+      "root": "src",
+      "type": "application",
+      "fileSystemPages": {
+        "enabled": true,
+        "pagesDir": false
+      },
+      "postcss": {
+        "config": "./postcss.js",
+        "cssModulePattern": "^(?!.*global\\.css$).*$"
+      },
+      "hotRefresh": {
+        "enabled": true
+      },
+      "experiments": {
+        "viewTransitions": true,
+        "transpilation": {
+          "loader": {
+            "development": "swc",
+            "production": "babel"
+          },
+          "include": "none"
+        }
+      }
+    }
+  }
+}

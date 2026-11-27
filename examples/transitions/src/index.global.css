@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-gray-50 text-gray-900 antialiased;
+}
+
+/* header and lab panel are not animated with the page */
+.site-header {
+  view-transition-name: site-header;
+}
+.lab-panel {
+  view-transition-name: lab-panel;
+}
+
+/* Set by LabPanel at runtime so PostCSS leaves the duration variable in the output. */
+::view-transition-group(*) {
+  animation-duration: var(--lab-vt-duration);
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* slide between movies with prev / next buttons */
+@keyframes slide-out {
+  to {
+    opacity: 0;
+    transform: translateX(-40px);
+  }
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+
+html:active-view-transition-type(forwards) {
+  &::view-transition-old(root) {
+    animation: var(--lab-vt-duration) ease-in both slide-out;
+  }
+  &::view-transition-new(root) {
+    animation: var(--lab-vt-duration) ease-out both slide-in;
+  }
+}
+
+html:active-view-transition-type(backwards) {
+  &::view-transition-old(root) {
+    animation: var(--lab-vt-duration) ease-in both reverse slide-in;
+  }
+  &::view-transition-new(root) {
+    animation: var(--lab-vt-duration) ease-out both reverse slide-out;
+  }
+}

@@ -48,6 +48,10 @@ export const ROUTER_VIEW_TRANSITIONS_ENABLED = createToken<boolean>(
   'router viewTransitionsEnabled'
 );
 
+export const ROUTER_REACT_TRANSITIONS_ENABLED = createToken<boolean>(
+  'router reactTransitionsEnabled'
+);
+
 export const BACK_NAVIGATION_WITHIN_ROUTE_TYPE = createToken<BackNavigationType>(
   'router backNavigationWithinRouteType'
 );

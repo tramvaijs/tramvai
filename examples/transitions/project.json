@@ -1,0 +1,6 @@
+{
+  "name": "transitions",
+  "sourceRoot": "examples/transitions/src",
+  "projectType": "library",
+  "targets": {}
+}

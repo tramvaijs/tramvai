@@ -22,8 +22,19 @@ export const startReactTransition =
         fn();
       };
 
+const startRouterTransition = (enabled: boolean | undefined, fn: () => void) => {
+  if (enabled === undefined) {
+    startReactTransition(fn);
+  } else if (enabled && typeof startTransition === 'function') {
+    startTransition(fn);
+  } else {
+    fn();
+  }
+};
+
 export const TransitionsProvider: FunctionComponent<RouterProviderProps> = ({
   router,
+  enableReactTransitions,
   children,
 }) => {
   // fallback to outdated router implementation
@@ -33,7 +44,9 @@ export const TransitionsProvider: FunctionComponent<RouterProviderProps> = ({
   }));
 
   // Router state that will be applied to the DOM.
-  const [pendingState, setPendingState] = useState<RouterState | null>(null);
+  const [pendingState, setPendingState] = useState<
+    (RouterState & { enableReactTransitions?: boolean }) | null
+  >(null);
 
   // View transition state for context.
   const [viewTransitionState, setViewTransitionState] = useState<ViewTransitionState>({
@@ -45,7 +58,7 @@ export const TransitionsProvider: FunctionComponent<RouterProviderProps> = ({
 
   const updateRouterState = (navigation: Navigation) => {
     if (document.startViewTransition !== undefined && navigation.viewTransition) {
-      setPendingState({ route: navigation.to, url: navigation.url });
+      setPendingState({ route: navigation.to, url: navigation.url, enableReactTransitions });
 
       setViewTransitionState({
         isTransitioning: true,
@@ -57,12 +70,15 @@ export const TransitionsProvider: FunctionComponent<RouterProviderProps> = ({
       return;
     }
 
-    startReactTransition(() => {
+    startRouterTransition(enableReactTransitions, () => {
       setState({ route: navigation.to, url: navigation.url });
     });
   };
 
-  useIsomorphicLayoutEffect(() => router.registerSyncHook('change', updateRouterState), [router]);
+  useIsomorphicLayoutEffect(
+    () => router.registerSyncHook('change', updateRouterState),
+    [router, enableReactTransitions]
+  );
 
   // It's okay to ignore rules of hooks here, because this code
   // will not be a part of the bundle in case of truly condition
@@ -78,8 +94,8 @@ export const TransitionsProvider: FunctionComponent<RouterProviderProps> = ({
     useEffect(() => {
       if (renderDeferred !== null && pendingState !== null) {
         const update = async () => {
-          startReactTransition(() => {
-            setState(pendingState);
+          startRouterTransition(pendingState.enableReactTransitions, () => {
+            setState({ route: pendingState.route, url: pendingState.url });
           });
 
           await renderDeferred.promise;

@@ -1,4 +1,4 @@
-import { provide } from '@tramvai/core';
+import { optional, provide } from '@tramvai/core';
 import type { Provider } from '@tramvai/core';
 import {
   PAGE_REGISTRY_TOKEN,
@@ -15,7 +15,7 @@ import {
   DISPATCHER_TOKEN,
 } from '@tramvai/tokens-common';
 import { ROOT_DI_TOKEN } from '@tramvai/tokens-core';
-import { routeTransformToken } from '../../tokens';
+import { ROUTER_REACT_TRANSITIONS_ENABLED, routeTransformToken } from '../../tokens';
 import { routeTransform } from './routeTransform';
 import { routeSetDefaults } from './routeSetDefaults';
 import { routeNormalize } from './routeNormalize';
@@ -50,6 +50,7 @@ export const commonTokens: Provider[] = [
     useFactory: provideRouter,
     deps: {
       router: ROUTER_TOKEN,
+      enableReactTransitions: optional(ROUTER_REACT_TRANSITIONS_ENABLED),
     },
   }),
   provide({

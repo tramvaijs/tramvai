@@ -77,7 +77,8 @@ We have an article about [streaming rendering](03-features/010-rendering/06-stre
 
 We have experimental support for concurrent rendering with SPA-transitions - all navigations will be wrapped in `startTransition` automatically, and while rendering the next screen, the page will be responsive because the rendering process will be interruptible.
 
-To enable this feature, you need to provide `experiments.reactTransitions` to `tramvai.json` config:
+Set `experiments.reactTransitions` in `tramvai.json` to bundle the transitions provider and enable concurrent SPA navigation by default.
+
 ```json title="tramvai.json"
 {
   "experiments": {
@@ -85,6 +86,20 @@ To enable this feature, you need to provide `experiments.reactTransitions` to `t
   }
 }
 ```
+
+If either `experiments.reactTransitions` or `experiments.viewTransitions` is enabled, you can configure concurrent SPA navigation at app startup with the `ROUTER_REACT_TRANSITIONS_ENABLED` token from `@tramvai/module-router`.
+
+```ts
+import { provide } from '@tramvai/core';
+import { ROUTER_REACT_TRANSITIONS_ENABLED } from '@tramvai/module-router';
+
+provide({
+  provide: ROUTER_REACT_TRANSITIONS_ENABLED,
+  useValue: true,
+});
+```
+
+Use `false` to disable concurrent SPA navigation. If the token is absent, the `experiments.reactTransitions` setting determines the default.
 
 :::warning
 
