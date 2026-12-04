@@ -19,6 +19,11 @@ const initialState: RouterState = {
   previousUrl: null,
 };
 
+/**
+ * @deprecated Use `useRoute()` and `useUrl()` for the route and URL rendered by React.
+ * Use `PAGE_SERVICE_TOKEN` in actions and guards to read the navigation target.
+ * This store updates on router commit, independently of the React tree.
+ */
 export const RouterStore = createReducer('router', initialState)
   .on(setCurrentNavigation, (state, { to, from, url, fromUrl, replace }) => {
     // TODO: убедиться что все данные нам нужны из роутинга,

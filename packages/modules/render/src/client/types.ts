@@ -10,6 +10,7 @@ type Renderer = (params: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   log: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  concurrentHydration?: boolean | null;
   renderMode?: ExtractDependencyType<typeof REACT_SERVER_RENDER_MODE>;
   hooks: ExtractDependencyType<typeof TRAMVAI_HOOKS_TOKEN>;
 }) => any;

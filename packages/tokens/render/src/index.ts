@@ -229,6 +229,11 @@ export type ReactServerRenderMode = 'sync' | 'streaming' | 'blocking';
 // @todo ReactServerRenderMode or () => ReactServerRenderMode
 export const REACT_SERVER_RENDER_MODE = createToken<ReactServerRenderMode>('reactServerRenderMode');
 
+// Wrap initial hydrateRoot work in startTransition (enabled by default).
+export const REACT_CONCURRENT_HYDRATION_ENABLED = createToken<boolean>(
+  'reactConcurrentHydrationEnabled'
+);
+
 export const REACT_STREAMING_RENDER_TIMEOUT = createToken<number>('react streaming render timeout');
 
 export interface StoreSyncEvent {

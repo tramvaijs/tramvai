@@ -28,7 +28,25 @@ const ExecuteRenderCallback: FC<{ callback: () => void; children?: React.ReactNo
   return children as any;
 };
 
-const renderer: Renderer = ({ hooks, element, container, callback, renderMode }) => {
+function shouldWrapHydration(configured: boolean | null | undefined) {
+  try {
+    const override = window.sessionStorage.getItem('tramvai:debug:hydrationTransition');
+    if (override === 'on') return true;
+    if (override === 'off') return false;
+  } catch {
+    // Storage can be unavailable in restricted browser contexts.
+  }
+  return configured ?? true;
+}
+
+const renderer: Renderer = ({
+  hooks,
+  element,
+  container,
+  callback,
+  renderMode,
+  concurrentHydration,
+}) => {
   // in case of react 19 we should always use hydrateRoot
   if (process.env.__TRAMVAI_CONCURRENT_FEATURES && typeof hydrateRoot === 'function') {
     const wrappedElement = createElement(ExecuteRenderCallback, { callback }, element);
@@ -49,45 +67,52 @@ const renderer: Renderer = ({ hooks, element, container, callback, renderMode })
       });
     });
 
-    const hydrateRootFn = () =>
-      startTransition(() => {
-        hydrateRoot(container(), wrappedElement, {
-          onUncaughtError: (error, errorInfo) => {
-            hooks['react:error'].call({
-              event: 'hydrate:on-uncaught-error',
-              error,
-              errorInfo: {
-                componentStack: errorInfo.componentStack,
-              },
-            });
-          },
-          onCaughtError: (error, errorInfo) => {
-            hooks['react:error'].call({
-              event: 'hydrate:on-caught-error',
-              error,
-              errorInfo: {
-                componentStack: errorInfo.componentStack,
-              },
-            });
-          },
-          onRecoverableError: (error, errorInfo) => {
-            const match = (error?.message ?? '').match(reactMinifiedErrorRegex);
-            const key = match?.[1] ?? error?.message;
+    const hydrate = () => {
+      hydrateRoot(container(), wrappedElement, {
+        onUncaughtError: (error, errorInfo) => {
+          hooks['react:error'].call({
+            event: 'hydrate:on-uncaught-error',
+            error,
+            errorInfo: {
+              componentStack: errorInfo.componentStack,
+            },
+          });
+        },
+        onCaughtError: (error, errorInfo) => {
+          hooks['react:error'].call({
+            event: 'hydrate:on-caught-error',
+            error,
+            errorInfo: {
+              componentStack: errorInfo.componentStack,
+            },
+          });
+        },
+        onRecoverableError: (error, errorInfo) => {
+          const match = (error?.message ?? '').match(reactMinifiedErrorRegex);
+          const key = match?.[1] ?? error?.message;
 
-            // deduplicate by error type - too much noise otherwise
-            if (!allErrors.has(key)) {
-              // also too long stack traces are not very helpful but heavy for log collection
-              if (typeof errorInfo?.componentStack === 'string') {
-                // eslint-disable-next-line no-param-reassign
-                errorInfo.componentStack = shortenErrorStackTrace(errorInfo.componentStack);
-              }
-              allErrors.set(key, { error, errorInfo });
+          // deduplicate by error type - too much noise otherwise
+          if (!allErrors.has(key)) {
+            // also too long stack traces are not very helpful but heavy for log collection
+            if (typeof errorInfo?.componentStack === 'string') {
+              // eslint-disable-next-line no-param-reassign
+              errorInfo.componentStack = shortenErrorStackTrace(errorInfo.componentStack);
             }
+            allErrors.set(key, { error, errorInfo });
+          }
 
-            logHydrateRecoverableError();
-          },
-        });
+          logHydrateRecoverableError();
+        },
       });
+    };
+
+    const hydrateRootFn = () => {
+      if (typeof startTransition === 'function' && shouldWrapHydration(concurrentHydration)) {
+        startTransition(hydrate);
+      } else {
+        hydrate();
+      }
+    };
 
     if (renderMode === 'streaming') {
       // we need to run hydration only after first chunk is sent to client

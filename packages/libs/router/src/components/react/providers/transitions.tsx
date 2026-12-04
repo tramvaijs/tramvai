@@ -1,5 +1,5 @@
 import type { FunctionComponent } from 'react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useIsomorphicLayoutEffect } from '@tinkoff/react-hooks';
 import { Deferred } from '@tramvai/core';
 
@@ -32,6 +32,15 @@ const startRouterTransition = (enabled: boolean | undefined, fn: () => void) => 
   }
 };
 
+interface PendingViewTransition {
+  state: RouterState;
+  view: Extract<ViewTransitionState, { isTransitioning: true }>;
+  enableReactTransitions?: boolean;
+  rendered: Deferred<void>;
+}
+
+const idleViewTransition: ViewTransitionState = { isTransitioning: false };
+
 export const TransitionsProvider: FunctionComponent<RouterProviderProps> = ({
   router,
   enableReactTransitions,
@@ -43,36 +52,41 @@ export const TransitionsProvider: FunctionComponent<RouterProviderProps> = ({
     url: router.getLastUrl() ?? router.getCurrentUrl(),
   }));
 
-  // Router state that will be applied to the DOM.
-  const [pendingState, setPendingState] = useState<
-    (RouterState & { enableReactTransitions?: boolean }) | null
-  >(null);
-
-  // View transition state for context.
-  const [viewTransitionState, setViewTransitionState] = useState<ViewTransitionState>({
-    isTransitioning: false,
-  });
-
-  // Deferred render promise, that resolves when the DOM updates after a navigation.
-  const [renderDeferred, setRenderDeferred] = useState<Deferred<void> | null>(null);
+  const [pending, setPending] = useState<PendingViewTransition | null>(null);
+  const latestTransition = useRef<PendingViewTransition | null>(null);
 
   const updateRouterState = (navigation: Navigation) => {
-    if (document.startViewTransition !== undefined && navigation.viewTransition) {
-      setPendingState({ route: navigation.to, url: navigation.url, enableReactTransitions });
+    const enabled =
+      typeof enableReactTransitions === 'function'
+        ? enableReactTransitions()
+        : enableReactTransitions;
+    const nextState = { route: navigation.to, url: navigation.url };
 
-      setViewTransitionState({
-        isTransitioning: true,
-        currentRoute: navigation.from,
-        nextRoute: navigation.to,
-        types: navigation.viewTransitionTypes,
-      });
-
+    if (
+      process.env.__TRAMVAI_VIEW_TRANSITIONS === 'true' &&
+      typeof document.startViewTransition === 'function' &&
+      navigation.viewTransition
+    ) {
+      latestTransition.current = {
+        state: nextState,
+        view: {
+          isTransitioning: true,
+          currentRoute: navigation.from,
+          nextRoute: navigation.to,
+          types: navigation.viewTransitionTypes,
+        },
+        enableReactTransitions: enabled,
+        rendered: new Deferred<void>(),
+      };
+      setPending(latestTransition.current);
       return;
     }
 
-    startRouterTransition(enableReactTransitions, () => {
-      setState({ route: navigation.to, url: navigation.url });
-    });
+    if (latestTransition.current !== null) {
+      latestTransition.current = null;
+      setPending(null);
+    }
+    startRouterTransition(enabled, () => setState(nextState));
   };
 
   useIsomorphicLayoutEffect(
@@ -80,61 +94,64 @@ export const TransitionsProvider: FunctionComponent<RouterProviderProps> = ({
     [router, enableReactTransitions]
   );
 
-  // It's okay to ignore rules of hooks here, because this code
-  // will not be a part of the bundle in case of truly condition
+  // The build flag is constant for the lifetime of the provider.
   if (process.env.__TRAMVAI_VIEW_TRANSITIONS === 'true') {
     // eslint-disable-next-line react-hooks/rules-of-hooks
     useEffect(() => {
-      if (viewTransitionState.isTransitioning) {
-        setRenderDeferred(new Deferred<void>());
+      if (pending === null || latestTransition.current !== pending) {
+        return;
       }
-    }, [viewTransitionState.isTransitioning]);
 
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    useEffect(() => {
-      if (renderDeferred !== null && pendingState !== null) {
-        const update = async () => {
-          startRouterTransition(pendingState.enableReactTransitions, () => {
-            setState({ route: pendingState.route, url: pendingState.url });
-          });
-
-          await renderDeferred.promise;
-        };
-        let transition: ViewTransition;
-        if (window.ViewTransition && 'types' in window.ViewTransition.prototype) {
-          transition = document.startViewTransition({
-            update,
-            types: viewTransitionState.isTransitioning ? viewTransitionState.types : undefined,
-          });
-        } else {
-          transition = document.startViewTransition(update);
+      let finished = false;
+      const update = () => {
+        if (!finished && latestTransition.current === pending) {
+          startRouterTransition(pending.enableReactTransitions, () => setState(pending.state));
         }
-        // eslint-disable-next-line promise/catch-or-return
-        transition.finished.finally(() => {
-          setRenderDeferred(null);
-          setPendingState(null);
-          setViewTransitionState({ isTransitioning: false });
-        });
-      }
-    }, [pendingState, renderDeferred, viewTransitionState]);
+        return pending.rendered.promise;
+      };
+      const transition =
+        window.ViewTransition && 'types' in window.ViewTransition.prototype
+          ? document.startViewTransition({
+              update,
+              types: pending.view.types,
+            })
+          : document.startViewTransition(update);
+
+      // Skipping an animation can reject ready even when the update succeeds.
+      transition.ready.catch(() => {});
+
+      const finish = () => {
+        finished = true;
+        if (latestTransition.current === pending) {
+          latestTransition.current = null;
+          setPending(null);
+        }
+      };
+      transition.finished.then(finish, finish);
+
+      return () => {
+        if (!finished) {
+          finished = true;
+          pending.rendered.resolve();
+          transition.skipTransition();
+        }
+      };
+    }, [pending]);
 
     // eslint-disable-next-line react-hooks/rules-of-hooks
-    useEffect(() => {
-      if (
-        renderDeferred !== null &&
-        pendingState !== null &&
-        state.route.actualPath === pendingState.route.actualPath
-      ) {
-        renderDeferred.resolve();
+    useIsomorphicLayoutEffect(() => {
+      // Match the exact update, including navigations that only change query or hash.
+      if (state === pending?.state) {
+        pending.rendered.resolve();
       }
-    }, [state, renderDeferred, pendingState]);
+    }, [state, pending]);
   }
 
   return (
     <RouterContext.Provider value={router}>
       <RouteContext.Provider value={state.route}>
         <UrlContext.Provider value={state.url}>
-          <ViewTransitionContext.Provider value={viewTransitionState}>
+          <ViewTransitionContext.Provider value={pending?.view ?? idleViewTransition}>
             {children}
           </ViewTransitionContext.Provider>
         </UrlContext.Provider>

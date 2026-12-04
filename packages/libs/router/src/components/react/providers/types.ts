@@ -12,6 +12,6 @@ export interface RouterState {
 export interface RouterProviderProps extends PropsWithChildren {
   router: AbstractRouter;
   /** Overrides the `reactTransitions` build flag when defined. */
-  enableReactTransitions?: boolean;
+  enableReactTransitions?: boolean | (() => boolean | undefined);
   serverState?: { route: NavigationRoute; url: Url };
 }

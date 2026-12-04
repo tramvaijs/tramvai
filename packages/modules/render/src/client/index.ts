@@ -21,6 +21,7 @@ export function rendering({
   rendererCallback,
   renderMode,
   defaultErrorBoundary,
+  concurrentHydration,
   hooks,
 }: {
   logger: any;
@@ -31,6 +32,7 @@ export function rendering({
   useStrictMode: ExtractDependencyType<typeof USE_REACT_STRICT_MODE>;
   rendererCallback?: ExtractDependencyType<typeof RENDERER_CALLBACK>;
   renderMode?: ExtractDependencyType<typeof REACT_SERVER_RENDER_MODE>;
+  concurrentHydration?: boolean | null;
   defaultErrorBoundary?: ExtractDependencyType<typeof DEFAULT_ERROR_BOUNDARY_COMPONENT>;
   hooks: ExtractDependencyType<typeof TRAMVAI_HOOKS_TOKEN>;
 }) {
@@ -85,6 +87,7 @@ export function rendering({
       callback,
       log,
       renderMode,
+      concurrentHydration,
       hooks,
     };
 
